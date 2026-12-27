@@ -1,0 +1,145 @@
+{{ block title }}
+    Stock performance overview
+{{ endblock }}
+
+{{ block content }}
+    <div style="border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin-bottom: 24px; background: #ffffff;">
+        <div style="font-size: 16px; font-weight: 600; color: #0f172a; margin-bottom: 4px;">
+            {{ if is_price_line }}
+                Stock X — Monthly closing price (USD)
+            {{ else }}
+                Stock X — Monthly return (%)
+            {{ endif }}
+        </div>
+        <div style="font-size: 13px; color: #475569; margin-bottom: 12px;">
+            {{ if is_price_line }}
+                Simulated 12-month price path (M0 to M12)
+            {{ else }}
+                Simulated 12-month percentage returns (M1 to M12)
+            {{ endif }}
+        </div>
+        <div id="chart-container"></div>
+    </div>
+
+    {{ formfields }}
+    {{ next_button }}
+{{ endblock }}
+
+{{ block scripts }}
+    <script>
+        (function () {
+            const container = document.getElementById('chart-container');
+            const ns = 'http://www.w3.org/2000/svg';
+            const W = 720, H = 340;
+            const margin = { left: 60, right: 30, top: 36, bottom: 45 };
+            const innerW = W - margin.left - margin.right;
+            const innerH = H - margin.top - margin.bottom;
+
+            function el(tag, attrs, text) {
+                const node = document.createElementNS(ns, tag);
+                for (const [k, v] of Object.entries(attrs || {})) {
+                    node.setAttribute(k, v);
+                }
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+
+            const svg = el('svg', {
+                viewBox: `0 0 ${W} ${H}`,
+                style: 'width: 100%; height: auto; display: block; font-family: system-ui, -apple-system, sans-serif;',
+            });
+
+            if (js_vars.treatment === 'price_line') {
+                const prices = js_vars.prices;
+                const months = js_vars.months_price;
+                const yMin = 90, yMax = 112;
+                const x = (i) => margin.left + (i / (prices.length - 1)) * innerW;
+                const y = (v) => margin.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+
+                [90, 95, 100, 105, 110].forEach((tick) => {
+                    svg.appendChild(el('line', {
+                        x1: margin.left, x2: W - margin.right,
+                        y1: y(tick), y2: y(tick),
+                        stroke: '#e2e8f0', 'stroke-width': 1, 'stroke-dasharray': '4,4',
+                    }));
+                    svg.appendChild(el('text', {
+                        x: margin.left - 10, y: y(tick) + 4,
+                        'text-anchor': 'end', fill: '#475569', 'font-size': 12,
+                    }, `$${tick}`));
+                });
+
+                const points = prices.map((p, i) => `${x(i)},${y(p)}`).join(' ');
+                svg.appendChild(el('polyline', {
+                    points, fill: 'none', stroke: '#2563eb', 'stroke-width': 3,
+                    'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+                }));
+
+                prices.forEach((p, i) => {
+                    svg.appendChild(el('circle', {
+                        cx: x(i), cy: y(p), r: 4, fill: '#2563eb',
+                    }));
+                    svg.appendChild(el('text', {
+                        x: x(i), y: H - 20,
+                        'text-anchor': 'middle', fill: '#475569', 'font-size': 12,
+                    }, months[i]));
+                });
+
+                svg.appendChild(el('text', {
+                    x: x(0), y: y(prices[0]) + 22,
+                    'text-anchor': 'start', fill: '#0f172a', 'font-size': 12, 'font-weight': 600,
+                }, `$${prices[0].toFixed(2)}`));
+
+                const lastIdx = prices.length - 1;
+                svg.appendChild(el('text', {
+                    x: x(lastIdx), y: y(prices[lastIdx]) - 12,
+                    'text-anchor': 'end', fill: '#0f172a', 'font-size': 12, 'font-weight': 600,
+                }, `$${prices[lastIdx].toFixed(2)}`));
+            } else {
+                const returns = js_vars.returns;
+                const months = js_vars.months_return;
+                const yMin = -12, yMax = 12;
+                const slotW = innerW / returns.length;
+                const barW = slotW * 0.6;
+                const y = (v) => margin.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+                const yZero = y(0);
+
+                [-10, -5, 0, 5, 10].forEach((tick) => {
+                    svg.appendChild(el('line', {
+                        x1: margin.left, x2: W - margin.right,
+                        y1: y(tick), y2: y(tick),
+                        stroke: tick === 0 ? '#64748b' : '#e2e8f0',
+                        'stroke-width': tick === 0 ? 1.5 : 1,
+                        'stroke-dasharray': tick === 0 ? '' : '4,4',
+                    }));
+                    svg.appendChild(el('text', {
+                        x: margin.left - 10, y: y(tick) + 4,
+                        'text-anchor': 'end', fill: '#475569', 'font-size': 12,
+                    }, `${tick > 0 ? '+' : ''}${tick}%`));
+                });
+
+                returns.forEach((r, i) => {
+                    const bx = margin.left + i * slotW + (slotW - barW) / 2;
+                    const cx = bx + barW / 2;
+                    const isPos = r >= 0;
+                    const by = isPos ? y(r) : yZero;
+                    const bh = Math.abs(y(r) - yZero);
+                    const color = isPos ? '#16a34a' : '#dc2626';
+
+                    svg.appendChild(el('rect', {
+                        x: bx, y: by, width: barW, height: bh, rx: 2, fill: color,
+                    }));
+                    svg.appendChild(el('text', {
+                        x: cx, y: isPos ? by - 6 : by + bh + 14,
+                        'text-anchor': 'middle', fill: color, 'font-size': 11, 'font-weight': 600,
+                    }, `${isPos ? '+' : ''}${r.toFixed(1)}%`));
+                    svg.appendChild(el('text', {
+                        x: cx, y: H - 20,
+                        'text-anchor': 'middle', fill: '#475569', 'font-size': 12,
+                    }, months[i]));
+                });
+            }
+
+            container.appendChild(svg);
+        })();
+    </script>
+{{ endblock }}

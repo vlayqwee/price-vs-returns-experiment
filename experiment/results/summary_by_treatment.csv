@@ -1,0 +1,3 @@
+"treatment","n","mean_expected_return","sd_expected_return","median_expected_ret","mean_perceived_risk","sd_perceived_risk","median_risk","share_buy","share_hold","share_sell","share_active_trade"
+"Price Line",30,1.03,2.39,1.35,4,2.26,4,0.333,0.267,0.4,0.733
+"Return Bars",30,0.87,2.15,0.45,3.8,2.01,4,0.2,0.5,0.3,0.5
